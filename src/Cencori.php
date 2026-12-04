@@ -9,12 +9,13 @@ use Psr\Http\Message\ResponseInterface;
 use Cencori\Errors\{
     AuthenticationError,
     CencoriError,
+    InsufficientCreditsError,
     RateLimitError,
     SafetyError,
 };
 
 /**
- * Cencori SDK client v1.4.0
+ * Cencori SDK client v1.5.0
  *
  * One SDK for AI Gateway, Agents, Memory, Compute, Workflow, and Storage.
  * Every operation is secured, logged, and tracked.
@@ -66,6 +67,18 @@ class Cencori
 
     /** Metrics module for fetching usage metrics. */
     public MetricsModule $metrics;
+
+    /** Web module: fetch, extract, search and crawl the public web. */
+    public WebModule $web;
+
+    /** Judgment module: structured decisions as probabilities. */
+    public JudgmentModule $judgment;
+
+    /** The models your project can call. */
+    public ModelsModule $models;
+
+    /** Embedded Agents: multi-tenant agent backend (tenants, runs, approvals, ...). */
+    public Embedded\EmbeddedModule $embedded;
 
     /** Compute module - Serverless functions & GPU access. 🚧 Coming Soon */
     public ComputeModule $compute;
@@ -121,6 +134,10 @@ class Cencori
         $this->projects = new ProjectsModule($this);
         $this->apiKeys = new APIKeysModule($this);
         $this->metrics = new MetricsModule($this);
+        $this->web = new WebModule($this);
+        $this->judgment = new JudgmentModule($this);
+        $this->models = new ModelsModule($this);
+        $this->embedded = new Embedded\EmbeddedModule($this, $this->models);
         $this->compute = new ComputeModule();
         $this->workflow = new WorkflowModule();
         $this->storage = new StorageModule();
@@ -153,8 +170,11 @@ class Cencori
             $headers ?? [],
         );
 
+        // Status codes are ours to read: Guzzle would otherwise throw on every 4xx/5xx,
+        // and the 4xx would be retried and lose the server's message.
         $options = [
             'headers' => $requestHeaders,
+            'http_errors' => false,
         ];
 
         if ($body !== null) {
@@ -257,30 +277,67 @@ class Cencori
         }
 
         $body = (string) $response->getBody();
+        if ($statusCode === 204 || trim($body) === '') {
+            if ($statusCode >= 200 && $statusCode < 300) {
+                return [];
+            }
+            throw new CencoriError(message: "Request failed (HTTP {$statusCode})", statusCode: $statusCode);
+        }
         $data = json_decode($body, true);
 
-        if (json_last_error() !== JSON_ERROR_NONE) {
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
             throw new CencoriError(
-                message: 'Invalid JSON response',
+                message: $statusCode >= 400 ? "Request failed (HTTP {$statusCode}): " . substr($body, 0, 200) : 'Invalid JSON response',
                 statusCode: $statusCode,
             );
         }
 
+        if ($statusCode >= 200 && $statusCode < 300) {
+            return $data;
+        }
+
+        [$message, $code] = self::errorMessage($data);
+
         if ($statusCode === 400 && isset($data['reasons'])) {
             throw new SafetyError(
-                message: $data['error'] ?? 'Content safety violation',
+                message: $message ?? 'Content safety violation',
                 reasons: $data['reasons'],
             );
         }
 
-        if ($statusCode < 200 || $statusCode >= 300) {
-            throw new CencoriError(
-                message: $data['error'] ?? 'Request failed',
-                statusCode: $statusCode,
-            );
+        if ($statusCode === 402) {
+            throw new InsufficientCreditsError($message ?? 'Insufficient credits');
         }
 
-        return $data;
+        throw new CencoriError(
+            message: $message ?? 'Request failed',
+            statusCode: $statusCode,
+            errorCode: $code,
+        );
+    }
+
+    /**
+     * The message and code in an error body. Endpoints answer {"error": "message", "code": ...},
+     * {"error": {"message", "code"}} or {"error": "code", "message": "message"}.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public static function errorMessage(array $data): array
+    {
+        $error = $data['error'] ?? null;
+        $message = is_string($data['message'] ?? null) ? $data['message'] : null;
+        $code = is_string($data['code'] ?? null) ? $data['code'] : null;
+        if (is_array($error)) {
+            $message ??= is_string($error['message'] ?? null) ? $error['message'] : null;
+            $code ??= is_string($error['code'] ?? null) ? $error['code'] : null;
+        } elseif (is_string($error)) {
+            if ($message === null) {
+                $message = $error;
+            } else {
+                $code ??= $error;
+            }
+        }
+        return [$message, $code];
     }
 
     public function getApiKey(): string
