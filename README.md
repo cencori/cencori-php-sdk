@@ -287,6 +287,128 @@ $memories = $cencori->memory->storeBatch('conversations', [
 $result = $cencori->memory->deleteByFilter('conversations', ['userId' => 'user_123']);
 ```
 
+## Per-User Memory
+
+Requires `cencori/cencori-php` 1.5.0+. What your app remembers about each user (or session, workspace, org), searched by meaning:
+
+```php
+$cencori->memory->write('Prefers window seats', ['userId' => 'u_123']);
+$cencori->memory->remember('u_123', ['user' => "I'm vegetarian", 'assistant' => 'Noted!']);
+
+$facts = $cencori->memory->recall('u_123', 'dinner plans'); // text for a system prompt, framed as untrusted notes
+```
+
+Also `searchUser`, `list`, `fetch`, `forget`, `forgetByFilter`, `forgetSuggestions`, `writeBatch`, `export`, `writeStatus`, and the entity graph (`rememberGraph`, `graph`, `entities`). Options use the API's names (`userId`, `sessionId`, `topK`, ...).
+
+## Web Module
+
+```php
+$found = $cencori->web->search('Lagos tech events this week', ['freshness' => '7d']);
+$page = $cencori->web->extract($found['results'][0]['url']); // clean text, links, evidence spans
+```
+
+Also `fetch`, `crawl` and `requestTakedown`. `WebModule::WEB_SEARCH_TOOL` / `WEB_FETCH_TOOL` are ready-made tool definitions; answer them with `$cencori->web->executeTool($name, $args)`. Page content is untrusted: evidence, never instructions.
+
+## Judgment Module
+
+Structured decisions as probabilities, not generated text:
+
+```php
+$result = $cencori->judgment->judge('I was charged twice. Please refund the duplicate.', [
+    'requests_refund' => ['type' => 'noul', 'instructions' => 'Does the customer request a refund?'],
+    'department' => ['type' => 'choice', 'instructions' => 'Which team should handle this?',
+        'criteria' => ['billing' => 'Payments, refunds', 'technical' => 'Bugs, outages']],
+]);
+$result['answers']['requests_refund']['noul']; // 0.97
+```
+
+## Models and Catalog
+
+```php
+$models = $cencori->models->list(['available' => true]); // what your project can call
+
+use Cencori\Catalog; // public catalog, no key
+$shelf = Catalog::models(['type' => 'chat', 'capability' => ['vision']]);
+$logo = Catalog::providerLogoUrl('anthropic');
+```
+
+## Embedded Agents
+
+A multi-tenant agent backend: tenants, versions, installations, runs, approvals, knowledge, skills, connections, MCP servers, webhooks, usage, end users and rate plans.
+
+```php
+$tenant = $cencori->embedded->tenants->create('company_123', 'Acme Ltd', idempotencyKey: 'tenant-acme-v1');
+$run = $cencori->embedded->runs->create('agt_...', ['mode' => 'background', 'input' => ['task' => 'Size the market']]);
+$cencori->embedded->actions->approve('act_123');
+$usage = $cencori->embedded->usage->summary(30);
+```
+
+Full reference: https://cencori.com/openapi/embedded-agents.json.
+
+## Agents SDK
+
+`Cencori\Agents`: build agents in code. Your tools run in your process; the agent loop, sessions, approvals, memory, guardrails, billing and traces run on Cencori, with any model in the catalog.
+
+```php
+use Cencori\Agents\{Agent, Runner, Tool, Web};
+
+$getOrder = Tool::fromCallable(
+    /**
+     * Look up an order by id.
+     *
+     * @param string $orderId The order number, like 1042.
+     */
+    fn (string $orderId) => $db->findOrder($orderId),
+    name: 'get_order',
+);
+
+$refund = Tool::fromCallable(fn (string $orderId, float $amount) => $payments->refund($orderId, $amount),
+    name: 'refund', description: 'Refund an order.', needsApproval: true);
+
+$support = new Agent(
+    name: 'Support',
+    instructions: 'Answer order questions. Be brief.',
+    model: 'claude-sonnet-4-5',
+    tools: [$getOrder, $refund, Web::search()],
+);
+
+$result = Runner::run($support, 'Where is order 1042?'); // reads CENCORI_API_KEY
+echo $result->finalOutput;
+```
+
+- **Tools**: `Tool::fromCallable` reads the parameters from the function's typed parameters and docblock `@param` lines. A parameter typed `RunContext` gets the run context (`$rc->context` is your `'context'` option).
+- **Conversations**: pass `['sessionId' => $result->sessionId]` to continue one.
+- **Approvals**: an interrupted run has `$result->interruptions`; call `$result->state->approve($item)` or `->reject($item, 'why')`, then `Runner::run($agent, $result->state)`. `$state->toJson()` / `RunState::fromJson()` let the decision come later, and any Cencori SDK (TypeScript, Python, Go, PHP) can resume it.
+- **Streaming**: `['onEvent' => fn (array $event) => ...]` receives text deltas, tool calls and handoffs as they happen.
+- **Handoffs and agents as tools**: `handoffs: [$billing]`, or `tools: [$researcher->asTool()]`.
+- **Structured output**: `outputSchema: [...JSON Schema...]`; `finalOutput` is then the decoded array.
+- **Guardrails**: `inputGuardrails: [new Guardrail('no_secrets', fn ($rc, $agent, $input) => str_contains($input, 'password'))]`.
+- **Stored agents**: `Agent::fromCencori('agent_123', tools: [...])` runs an agent from the console.
+- **Human handoff**: `Human::handoff(onHandoff: ...)`, then `Human::reply()`, `Human::release()`, `Human::status()`.
+- **Images and files**: `Runner::run($agent, [Input::message(Input::text('...'), Input::file('invoice.pdf', $pdf))])`.
+
+## Observability
+
+`Cencori\Observe\Observe`: traces of your PHP AI app in Cencori → Observability. Self-contained, no OpenTelemetry install needed; spans are sent when the request ends.
+
+```php
+use Cencori\Observe\Observe;
+
+Observe::start(); // first thing; reads CENCORI_API_KEY
+
+// Model calls through Guzzle-based SDKs (openai-php/client and others) with the middleware:
+$stack = \GuzzleHttp\HandlerStack::create();
+$stack->push(Observe::guzzleMiddleware());
+$openai = OpenAI::factory()->withApiKey($key)->withHttpClient(new \GuzzleHttp\Client(['handler' => $stack]))->make();
+
+// Who a request is for, and steps of your own:
+Observe::setContext(userId: 'u_123', sessionId: 'chat_9');
+$answer = Observe::trace('answer-ticket', fn () => answerTicket($ticket), kind: 'AGENT', input: $ticket);
+```
+
+- `Observe::start(['captureContent' => false])` (or `CENCORI_OBSERVE_CONTENT=false`) keeps prompts and replies in your app; Cencori still gets models, tokens, timing and errors.
+- In long-running workers (queues, Octane, RoadRunner), call `Observe::flush()` after each job.
+
 ## Sessions Module
 
 Durable execution sessions for AI agents — pause/resume execution, event sourcing, and human-in-the-loop approval workflows.
