@@ -1,6 +1,6 @@
 {
     "name": "cencori/cencori-php",
-    "description": "Official PHP SDK for Cencori - AI Infrastructure for Production. AI Gateway, Agents SDK, Memory, Web, Judgment, Embedded Agents, Observability, Vision, Documents, Voice.",
+    "description": "Official PHP SDK for Cencori - AI Infrastructure for Production. Models, Agents SDK, Memory, Web, Judgment, Embedded Agents, Observability, Vision, Documents, Voice.",
     "type": "library",
     "license": "MIT",
     "homepage": "https://cencori.com",

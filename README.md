@@ -2,7 +2,7 @@
 
 Official PHP SDK for Cencori - AI Infrastructure for Production.
 
-One SDK for AI Gateway, Agents, Memory, Compute, Workflow, and Storage.
+One SDK for Models, Agents, Memory, Web, Compute, Workflow, and Storage.
 Every operation is secured, logged, and tracked.
 
 ## Installation
