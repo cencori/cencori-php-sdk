@@ -29,7 +29,7 @@ class UsageService
     {
         $url = $this->client->getBaseUrl() . '/v1/usage/export' . self::qs(['format' => 'csv', 'days' => $days] + $filters);
         $response = $this->client->getHttpClient()->request('GET', $url, [
-            'headers' => ['CENCORI_API_KEY' => $this->client->getApiKey()] + $this->client->getHeaders(),
+            'headers' => ['Cencori-Api-Key' => $this->client->getApiKey()] + $this->client->getHeaders(),
             'http_errors' => false,
         ]);
         if ($response->getStatusCode() >= 300) {

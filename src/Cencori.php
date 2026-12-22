@@ -15,7 +15,7 @@ use Cencori\Errors\{
 };
 
 /**
- * Cencori SDK client v1.5.0
+ * Cencori SDK client v1.5.1
  *
  * One SDK for AI Gateway, Agents, Memory, Compute, Workflow, and Storage.
  * Every operation is secured, logged, and tracked.
@@ -164,7 +164,7 @@ class Cencori
         $requestHeaders = array_merge(
             [
                 'Content-Type' => 'application/json',
-                'CENCORI_API_KEY' => $this->apiKey,
+                'Cencori-Api-Key' => $this->apiKey,
             ],
             $this->headers,
             $headers ?? [],
@@ -239,7 +239,7 @@ class Cencori
         $headers = array_merge(
             [
                 'Content-Type' => 'application/json',
-                'CENCORI_API_KEY' => $this->apiKey,
+                'Cencori-Api-Key' => $this->apiKey,
             ],
             $this->headers,
             $extraHeaders ?? [],

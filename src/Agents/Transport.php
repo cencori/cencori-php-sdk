@@ -30,7 +30,7 @@ final class Transport
     {
         $options = [
             'headers' => [
-                'CENCORI_API_KEY' => $this->apiKey,
+                'Cencori-Api-Key' => $this->apiKey,
                 'Content-Type' => 'application/json',
                 'Accept' => 'text/event-stream, application/json',
             ],

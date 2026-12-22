@@ -76,7 +76,7 @@ class VoiceModule
             $this->client->getBaseUrl() . '/api/ai/audio/speech',
             [
                 'headers' => array_merge(
-                    ['Content-Type' => 'application/json', 'CENCORI_API_KEY' => $this->client->getApiKey()],
+                    ['Content-Type' => 'application/json', 'Cencori-Api-Key' => $this->client->getApiKey()],
                     $this->client->getHeaders(),
                 ),
                 'json' => $body,
@@ -134,7 +134,7 @@ class VoiceModule
             $this->client->getBaseUrl() . '/api/ai/audio/transcriptions',
             [
                 'headers' => array_merge(
-                    ['CENCORI_API_KEY' => $this->client->getApiKey()],
+                    ['Cencori-Api-Key' => $this->client->getApiKey()],
                     $this->client->getHeaders(),
                 ),
                 'multipart' => $multipart,
@@ -186,7 +186,7 @@ class VoiceModule
             'GET',
             $this->client->getBaseUrl() . $path,
             [
-                'headers' => array_merge(['CENCORI_API_KEY' => $this->client->getApiKey()], $this->client->getHeaders()),
+                'headers' => array_merge(['Cencori-Api-Key' => $this->client->getApiKey()], $this->client->getHeaders()),
                 'http_errors' => false,
             ],
         );
