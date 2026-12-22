@@ -15,7 +15,7 @@ use Cencori\Errors\{
 };
 
 /**
- * Cencori SDK client v1.5.1
+ * Cencori SDK client v1.5.2
  *
  * One SDK for AI Gateway, Agents, Memory, Compute, Workflow, and Storage.
  * Every operation is secured, logged, and tracked.
