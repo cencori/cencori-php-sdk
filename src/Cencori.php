@@ -259,12 +259,13 @@ class Cencori
     /**
      * Handle HTTP response and raise appropriate errors.
      *
+     * @internal
      * @throws AuthenticationError
      * @throws RateLimitError
      * @throws SafetyError
      * @throws CencoriError
      */
-    private function handleResponse(ResponseInterface $response): array
+    public function handleResponse(ResponseInterface $response): array
     {
         $statusCode = $response->getStatusCode();
 

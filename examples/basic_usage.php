@@ -9,10 +9,10 @@
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use Cencori\{Cencori, CencoriError};
-use Cencori\Errors\{AuthenticationError, RateLimitError, SafetyError};
+use Cencori\Cencori;
+use Cencori\Errors\{AuthenticationError, CencoriError, RateLimitError, SafetyError};
 
-$cencori = new Cencori(apiKey: 'your-api-key');
+$cencori = new Cencori(['apiKey' => 'your-api-key']);
 
 // Example 1: Basic chat
 echo "=== Basic Chat ===\n";

@@ -8,6 +8,7 @@ use Cencori\Types\{
     Message,
     StreamChunk,
 };
+use Psr\Http\Message\StreamInterface;
 
 /**
  * AI module for chat, completions, embeddings, RAG, image generation, and structured output.
@@ -116,29 +117,7 @@ class AIModule
             $payload['toolChoice'] = $toolChoice;
         }
 
-        $build = $this->client->buildRequestOptions('POST', $payload);
-        $url = $this->client->getBaseUrl() . '/api/ai/chat';
-
-        $response = $this->client->getHttpClient()->request('POST', $url, array_merge(
-            $build['options'],
-            ['stream' => true, 'timeout' => 60]
-        ));
-
-        $statusCode = $response->getStatusCode();
-        if ($statusCode === 401) {
-            throw new \Cencori\Errors\AuthenticationError();
-        }
-        if ($statusCode === 429) {
-            throw new \Cencori\Errors\RateLimitError();
-        }
-        if ($statusCode < 200 || $statusCode >= 300) {
-            throw new \Cencori\Errors\CencoriError(
-                message: "Request failed with status $statusCode",
-                statusCode: $statusCode,
-            );
-        }
-
-        $body = $response->getBody();
+        $body = $this->openStream('/api/ai/chat', $payload);
         while (!$body->eof()) {
             $line = $this->readLine($body);
             if ($line === null) {
@@ -173,6 +152,27 @@ class AIModule
                 ]);
             }
         }
+    }
+
+    /**
+     * Start a streaming request. Error responses throw the same errors as request().
+     */
+    private function openStream(string $endpoint, array $payload): StreamInterface
+    {
+        $build = $this->client->buildRequestOptions('POST', $payload);
+
+        // Guzzle would otherwise throw its own exception on 4xx/5xx before we read the status.
+        $response = $this->client->getHttpClient()->request('POST', $this->client->getBaseUrl() . $endpoint, array_merge(
+            $build['options'],
+            ['stream' => true, 'timeout' => 60, 'http_errors' => false]
+        ));
+
+        $statusCode = $response->getStatusCode();
+        if ($statusCode < 200 || $statusCode >= 300) {
+            $this->client->handleResponse($response);
+        }
+
+        return $response->getBody();
     }
 
     /**
@@ -479,29 +479,7 @@ class AIModule
         $payload['threshold'] = $threshold ?? 0.5;
         $payload['include_sources'] = $includeSources ?? true;
 
-        $build = $this->client->buildRequestOptions('POST', $payload);
-        $url = $this->client->getBaseUrl() . '/api/ai/rag';
-
-        $response = $this->client->getHttpClient()->request('POST', $url, array_merge(
-            $build['options'],
-            ['stream' => true, 'timeout' => 60]
-        ));
-
-        $statusCode = $response->getStatusCode();
-        if ($statusCode === 401) {
-            throw new \Cencori\Errors\AuthenticationError();
-        }
-        if ($statusCode === 429) {
-            throw new \Cencori\Errors\RateLimitError();
-        }
-        if ($statusCode < 200 || $statusCode >= 300) {
-            throw new \Cencori\Errors\CencoriError(
-                message: "Request failed with status $statusCode",
-                statusCode: $statusCode,
-            );
-        }
-
-        $body = $response->getBody();
+        $body = $this->openStream('/api/ai/rag', $payload);
         while (!$body->eof()) {
             $line = $this->readLine($body);
             if ($line === null) {
@@ -707,29 +685,7 @@ class AIModule
             $payload['user'] = $user;
         }
 
-        $build = $this->client->buildRequestOptions('POST', $payload);
-        $url = $this->client->getBaseUrl() . '/v1/responses';
-
-        $response = $this->client->getHttpClient()->request('POST', $url, array_merge(
-            $build['options'],
-            ['stream' => true, 'timeout' => 60]
-        ));
-
-        $statusCode = $response->getStatusCode();
-        if ($statusCode === 401) {
-            throw new \Cencori\Errors\AuthenticationError();
-        }
-        if ($statusCode === 429) {
-            throw new \Cencori\Errors\RateLimitError();
-        }
-        if ($statusCode < 200 || $statusCode >= 300) {
-            throw new \Cencori\Errors\CencoriError(
-                message: "Request failed with status $statusCode",
-                statusCode: $statusCode,
-            );
-        }
-
-        $body = $response->getBody();
+        $body = $this->openStream('/v1/responses', $payload);
         $buffer = '';
         $eventType = '';
 
