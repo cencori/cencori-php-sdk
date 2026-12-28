@@ -18,7 +18,7 @@ if (!$apiKey) {
     exit(1);
 }
 
-$client = new Cencori(apiKey: $apiKey);
+$client = new Cencori(['apiKey' => $apiKey]);
 echo "🚀 Initialized Cencori client\n";
 
 // 1. Chat Completion
